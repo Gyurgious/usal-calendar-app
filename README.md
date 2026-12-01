@@ -173,9 +173,8 @@ The specification doesn't cover the points below. Where a product decision was n
 - **Withdraw and delete are one endpoint** (`DELETE /api/events/{id}`). The server decides who may do it:
   approvers can delete any event, and creators can withdraw only their own *pending* events. The UI calls it
   "Withdraw" for normal users.
-- **No past dates.** Events can't be created on, or moved to, a date before today. Today is allowed. "Today" means
-  the school's date, set with `School:TimeZone` in `server/UsalCalendar.Api/appsettings.json`, not UTC. An event that
-  already happened can still be edited, as long as its date doesn't change.
+- **No past dates.** Events can't be created on, or moved to, a date before today.That applies when creating an event and when moving one to a new date. Today is allowed. Editing an event without changing its date is always allowed, so details of past events can still be corrected. "Today" means
+  the school's date, set with `School:TimeZone` in `server/UsalCalendar.Api/appsettings.json`.
 - **Deleting users (confirmed with Kathy).** A user with no events is removed. A user who has events,
   as creator or approver, is *deactivated* instead. They can't sign in and no longer appear in the Users list, but
   their events stay, shown as "Last, First Middle (deactivated)". Their pending submissions also stay in Approvals, so an
@@ -184,16 +183,13 @@ The specification doesn't cover the points below. Where a product decision was n
 - **Approvers can't be deleted directly.** Their approver role has to be removed first, which makes it a two-step,
   deliberate action. Nobody can delete themselves or remove their own approver role, so there is always at least
   one approver.
-- **Access is re-checked on every request.** The API reads the user from the database for each request. A deleted
-  user is signed out on their next action (401), and a demoted approver loses approver access immediately (403),
-  even though their token hasn't expired.
+- **Access is re-checked on every request.** This costs one primary-key lookup per request. In exchange, a deleted user is signed out and a demoted approver loses access immediately, instead of when their token expires (after 120 minutes).
 
 ## Known limitations and future work
 
-- **Concurrent approvals.** 
+- **Concurrent approvals.** This case is quite rare, but if two approvers approve events for the same day at the exact same moment, both can see 9 and the day ends up with 11 approved events which breaks the 10 event limit rule. The fix is to run the count and the save in one database transaction (SQLite allows only one writer at a time, so the second approval would wait, recount and get a 409).
 - **The token is stored in `localStorage`.** This is simple and for demo purposes only. A production app would use an HttpOnly cookie, so injected scripts can't read the token.
-- **Events page search runs in the browser,** on the events already loaded. If the list gets paginated, search must move to the server.
-- **No pagination** on the Events page yet. It's fine for lets say a hundrend events, but it will need pagination (and an "upcoming / past" filter) as data grows over the years.
+- **No pagination** on the Events page yet. It's fine for a small event list, but it will need pagination (and an "upcoming / past" filter) as event list grows over the years.
 - **Development setup only.** Migrations and seeding run only in the Development environment, and the JWT issuer
   settings live in `appsettings.Development.json`. A production deployment would need its own configuration, HTTPS,
   and the API serving the built client.
